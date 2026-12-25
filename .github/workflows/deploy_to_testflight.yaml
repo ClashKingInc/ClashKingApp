@@ -12,7 +12,8 @@ on:
 jobs:
   deploy-ios:
     name: iOS Store Release
-    runs-on: macos-latest
+    # Native iPhone Duo layout requires linking against the iOS 27.1+ SDK.
+    runs-on: xcode-27
     environment: ${{ inputs.track }}
     timeout-minutes: 60
     defaults:
@@ -39,6 +40,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+
+      - name: Verify Xcode and iOS SDK version
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iPhoneOS SDK: $sdk_version"
+          IFS=. read -r major minor _ <<< "$sdk_version"
+          if (( 10#$major < 27 || (10#$major == 27 && 10#${minor:-0} < 1) )); then
+            echo "iPhoneOS SDK $sdk_version is below 27.1; native iPhone Duo support requires Xcode 27.1+ / iOS 27.1+ SDK." >&2
+            exit 1
+          fi
 
       - name: Extract version and build number
         id: version
