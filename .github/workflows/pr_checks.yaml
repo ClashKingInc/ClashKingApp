@@ -239,7 +239,8 @@ jobs:
 
   ios_build:
     name: iOS unsigned simulator build
-    runs-on: blacksmith-6vcpu-macos-26
+    # Match the iOS release toolchain (Xcode 27.1+ / iOS 27.1+ SDK for native iPhone Duo support).
+    runs-on: xcode-27
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.ios == 'true'
     defaults:
@@ -257,6 +258,20 @@ jobs:
         with:
           path: ${{ runner.temp }}/ios-native-validation
           key: ios-native-validation-v1-pr-${{ github.event.pull_request.number }}-${{ needs.changes.outputs.ios_hash }}-${{ hashFiles('.github/workflows/pr_checks.yaml') }}
+
+      - name: Verify Xcode and iOS Simulator SDK version
+        if: steps.native-validation.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          sdk_version="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          echo "iPhoneSimulator SDK: $sdk_version"
+          IFS=. read -r major minor _ <<< "$sdk_version"
+          if (( 10#$major < 27 || (10#$major == 27 && 10#${minor:-0} < 1) )); then
+            echo "iPhoneSimulator SDK $sdk_version is below 27.1; iOS builds require Xcode 27.1+ / iOS 27.1+ SDK." >&2
+            exit 1
+          fi
 
       - name: Set up Node.js
         if: steps.native-validation.outputs.cache-hit != 'true'
@@ -283,10 +298,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ccache
-          key: ${{ runner.os }}-${{ runner.arch }}-ios-ccache-v2-${{ hashFiles('expo/package-lock.json', 'expo/app.config.ts', 'expo/modules/clashking-native/ios/**', 'expo/native/ios/**') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-ios-ccache-v3-xcode27-${{ hashFiles('expo/package-lock.json', 'expo/app.config.ts', 'expo/modules/clashking-native/ios/**', 'expo/native/ios/**') }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-ios-ccache-v2-
-            ${{ runner.os }}-${{ runner.arch }}-ios-ccache-
+            ${{ runner.os }}-${{ runner.arch }}-ios-ccache-v3-xcode27-
 
       - name: Configure iOS compiler cache
         if: steps.native-validation.outputs.cache-hit != 'true'
